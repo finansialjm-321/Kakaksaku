@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -10,19 +10,52 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useAuth } from "@/hooks/useAuth";
-import { Menu, X, Heart } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Menu, X, Heart, LayoutDashboard, LogOut } from "lucide-react";
 
 export default function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
+  const [userRole, setUserRole] = useState<string | null>(null); // State untuk simpan role
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const isDashboard = location.pathname.includes("dashboard");
+
+  // Efek untuk mengambil Role pengguna dari database profiles
+  useEffect(() => {
+    if (user) {
+      const fetchRole = async () => {
+        const { data } = await supabase
+          .from("profiles")
+          .select("role")
+          .eq("id", user.id)
+          .single();
+        
+        if (data) setUserRole(data.role);
+      };
+      fetchRole();
+    } else {
+      setUserRole(null);
+    }
+  }, [user]);
 
   const handleLogoutConfirm = async () => {
     await signOut();
     setLogoutDialogOpen(false);
     setMenuOpen(false);
     navigate("/");
+  };
+
+  // Logika Navigasi Dashboard Berdasarkan Role
+  const goToDashboard = () => {
+    if (userRole === "admin") {
+      navigate("/admin/dashboard"); // Route khusus admin
+    } else {
+      navigate("/kakasaku/dashboard"); // Route khusus donatur
+    }
+    setMenuOpen(false);
   };
 
   const navLinks = [
@@ -34,73 +67,117 @@ export default function Header() {
 
   return (
     <header className="sticky top-0 z-50 bg-card/80 backdrop-blur-lg border-b">
-      <div className="container mx-auto flex items-center justify-between h-16 px-4">
+      <div className="container mx-auto flex items-center justify-between h-20 px-4">
+        {/* Logo */}
         <Link to="/" className="flex items-center gap-2">
-          <div className="w-9 h-9 rounded-full bg-gradient-gold flex items-center justify-center">
+          <div className="w-9 h-9 rounded-full bg-gradient-gold flex items-center justify-center shadow-lg shadow-gold/20">
             <Heart className="w-5 h-5 text-primary-foreground" />
           </div>
-          <span className="text-lg font-bold text-foreground">Jakarta <span className="text-gradient-gold">Mengabdi</span></span>
+          <span className="text-xl font-bold text-foreground tracking-tight">
+            Jakarta <span className="text-gradient-gold">Mengabdi</span>
+          </span>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-6">
-          {navLinks.map(l => (
-            <Link key={l.href} to={l.href} className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
-              {l.label}
-            </Link>
-          ))}
-        </nav>
+        {/* Desktop Nav */}
+        {!isDashboard && (
+          <nav className="hidden md:flex items-center gap-8">
+            {navLinks.map((l) => (
+              <Link
+                key={l.href}
+                to={l.href}
+                className={`text-sm font-semibold transition-colors hover:text-gold ${
+                  location.pathname === l.href ? "text-gold" : "text-muted-foreground"
+                }`}
+              >
+                {l.label}
+              </Link>
+            ))}
+          </nav>
+        )}
 
-        <div className="hidden md:flex items-center gap-3">
+        {/* Action Area */}
+        <div className="hidden md:flex items-center gap-4">
           {user ? (
-            <>
-              <Button variant="ghost" size="sm" onClick={() => navigate("/profile")}>Profil</Button>
-              <Button variant="outline" size="sm" onClick={() => setLogoutDialogOpen(true)}>Keluar</Button>
-            </>
+            <div className="flex items-center gap-3">
+              {/* TOMBOL DASHBOARD BARU (Ganti Tombol Profil) */}
+              {!isDashboard && (
+                <Button 
+                  variant="gold" 
+                  size="sm" 
+                  className="font-bold shadow-md shadow-gold/10 flex items-center gap-2"
+                  onClick={goToDashboard}
+                >
+                  <LayoutDashboard className="w-4 h-4" />
+                  Ke Dashboard
+                </Button>
+              )}
+
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="border-red-200 text-red-600 hover:bg-red-50 font-bold"
+                onClick={() => setLogoutDialogOpen(true)}
+              >
+                <LogOut className="w-4 h-4 mr-2" />
+                Keluar
+              </Button>
+            </div>
           ) : (
             <>
-              <Button variant="ghost" size="sm" onClick={() => navigate("/login")}>Masuk</Button>
-              
+              <Button variant="ghost" size="sm" className="font-bold" onClick={() => navigate("/login")}>
+                Masuk
+              </Button>
+              <Button variant="gold" size="sm" className="font-bold" onClick={() => navigate("/register")}>
+                Daftar
+              </Button>
             </>
           )}
         </div>
 
         <button className="md:hidden" onClick={() => setMenuOpen(!menuOpen)}>
-          {menuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+          {menuOpen ? <X className="w-6 h-6 text-gold" /> : <Menu className="w-6 h-6" />}
         </button>
       </div>
 
+      {/* Mobile Menu */}
       {menuOpen && (
-        <div className="md:hidden border-t bg-card px-4 py-4 space-y-3">
-          {navLinks.map(l => (
-            <Link key={l.href} to={l.href} className="block text-sm font-medium text-muted-foreground" onClick={() => setMenuOpen(false)}>
+        <div className="md:hidden border-t bg-card/95 backdrop-blur-xl px-4 py-6 space-y-4 shadow-xl">
+          {!isDashboard && navLinks.map((l) => (
+            <Link key={l.href} to={l.href} className="block text-lg font-bold text-muted-foreground" onClick={() => setMenuOpen(false)}>
               {l.label}
             </Link>
           ))}
-          <div className="flex gap-2 pt-2">
-          {user ? (
-               <>
-                 <Button variant="ghost" size="sm" className="flex-1" onClick={() => { navigate("/profile"); setMenuOpen(false); }}>Profil</Button>
-                 <Button variant="outline" size="sm" className="flex-1" onClick={() => { setLogoutDialogOpen(true); setMenuOpen(false); }}>Keluar</Button>
-               </>
-             ) : (
-               <>
-                 <Button variant="ghost" size="sm" className="flex-1" onClick={() => { navigate("/login"); setMenuOpen(false); }}>Masuk</Button>
-                 <Button variant="gold" size="sm" className="flex-1" onClick={() => { navigate("/donate"); setMenuOpen(false); }}>Donasi</Button>
-               </>
-             )}
-           </div>
+          
+          <div className="flex flex-col gap-3 pt-4 border-t">
+            {user ? (
+              <>
+                <Button variant="gold" className="w-full font-bold" onClick={goToDashboard}>
+                  <LayoutDashboard className="w-4 h-4 mr-2" /> Ke Dashboard
+                </Button>
+                <Button variant="outline" className="w-full text-red-600 font-bold" onClick={() => setLogoutDialogOpen(true)}>
+                  <LogOut className="w-4 h-4 mr-2" /> Keluar
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="ghost" className="w-full font-bold" onClick={() => navigate("/login")}>Masuk</Button>
+                <Button variant="gold" className="w-full font-bold" onClick={() => navigate("/register")}>Daftar</Button>
+              </>
+            )}
+          </div>
         </div>
       )}
 
+      {/* Dialog Konfirmasi Keluar */}
       <AlertDialog open={logoutDialogOpen} onOpenChange={setLogoutDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogTitle>Konfirmasi Keluar</AlertDialogTitle>
+        <AlertDialogContent className="rounded-2xl">
+          <AlertDialogTitle className="font-bold">Konfirmasi Keluar</AlertDialogTitle>
           <AlertDialogDescription>
-            Apakah kamu yakin ingin keluar dari akun?
+            Apakah kamu yakin ingin keluar dari akun Kakaksaku?
           </AlertDialogDescription>
-          <div className="flex gap-3 justify-end">
-            <AlertDialogCancel>Batal</AlertDialogCancel>
-            <AlertDialogAction onClick={handleLogoutConfirm}>
+          <div className="flex gap-3 justify-end mt-4">
+            <AlertDialogCancel className="font-semibold">Batal</AlertDialogCancel>
+            <AlertDialogAction onClick={handleLogoutConfirm} className="bg-red-600 hover:bg-red-700 font-bold">
               Ya, Keluar
             </AlertDialogAction>
           </div>

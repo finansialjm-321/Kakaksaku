@@ -1,110 +1,116 @@
 import { useEffect, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, XCircle, Clock, Loader2 } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Heart, Home, ArrowRight, Loader2, CheckCircle2 } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import { motion } from "framer-motion";
 
 export default function Status() {
   const [searchParams] = useSearchParams();
-  const [status, setStatus] = useState<"loading" | "paid" | "pending" | "failed">("loading");
-  const [details, setDetails] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<string | null>(null);
+  const [donorName, setDonorName] = useState("");
   const navigate = useNavigate();
-  
-  // Ambil bill_no dari URL (Faspay biasanya mengirim balik bill_no)
+
   const billNo = searchParams.get("bill_no");
 
   useEffect(() => {
-    if (!billNo) {
-      setStatus("failed");
-      return;
-    }
+    const checkPaymentStatus = async () => {
+      if (!billNo) {
+        setLoading(false);
+        return;
+      }
 
-    const checkStatus = async () => {
       const { data, error } = await supabase
         .from("donations")
-        .select("*")
+        .select("payment_status, donor_name")
         .eq("bill_no", billNo)
         .single();
 
-      if (error || !data) {
-        setStatus("failed");
-      } else {
-        setDetails(data);
-        setStatus(data.payment_status as any);
+      if (data) {
+        setStatus(data.payment_status);
+        setDonorName(data.donor_name);
       }
+      setLoading(false);
     };
 
-    checkStatus();
-
-    // Opsional: Realtime update jika status berubah saat user di halaman ini
-    const channel = supabase
-      .channel("status-update")
-      .on("postgres_changes", { 
-        event: "UPDATE", 
-        schema: "public", 
-        table: "donations",
-        filter: `bill_no=eq.${billNo}` 
-      }, (payload) => {
-        setDetails(payload.new);
-        setStatus(payload.new.payment_status);
-      })
-      .subscribe();
-
-    return () => { supabase.removeChannel(channel); };
+    checkPaymentStatus();
   }, [billNo]);
 
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background text-foreground">
+        <div className="text-center">
+          <Loader2 className="w-12 h-12 animate-spin text-primary mx-auto mb-4" />
+          <p className="font-medium">Memverifikasi Kontribusi Anda...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background flex flex-col">
       <Header />
-      <main className="container mx-auto px-4 py-20 flex justify-center">
-        <Card className="w-full max-w-md shadow-card">
-          <CardContent className="pt-10 pb-10 text-center space-y-6">
-            {status === "loading" && (
-              <div className="flex flex-col items-center space-y-4">
-                <Loader2 className="w-16 h-16 text-primary animate-spin" />
-                <p className="text-muted-foreground">Mengecek status pembayaran Anda...</p>
-              </div>
-            )}
+      <main className="flex-grow container mx-auto px-4 py-16 flex items-center justify-center">
+        <motion.div 
+          initial={{ opacity: 0, y: 20 }} 
+          animate={{ opacity: 1, y: 0 }}
+          className="max-w-lg w-full"
+        >
+          <Card className="shadow-2xl border-none bg-card overflow-hidden">
+            <div className="h-2 bg-gradient-to-r from-gold via-yellow-500 to-gold" />
+            <CardContent className="p-8 text-center">
+              {status === 'paid' ? (
+                <>
+                  <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <CheckCircle2 className="w-12 h-12 text-green-600" />
+                  </div>
+                  <h1 className="text-3xl font-extrabold text-foreground mb-4">Terima Kasih, {donorName}!</h1>
+                  <p className="text-muted-foreground leading-relaxed mb-8">
+                    Donasi Anda telah kami terima dengan selamat. Setiap rupiah yang Anda berikan sangat berarti bagi keberlangsungan program di <strong>Jakarta Mengabdi</strong>.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="w-20 h-20 bg-yellow-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <Heart className="w-10 h-10 text-gold animate-pulse" />
+                  </div>
+                  <h1 className="text-2xl font-bold text-foreground mb-4">Menunggu Konfirmasi</h1>
+                  <p className="text-muted-foreground mb-8">
+                    Kami sedang menunggu laporan resmi dari sistem pembayaran. Jangan khawatir, status Anda akan segera diperbarui.
+                  </p>
+                </>
+              )}
 
-            {status === "paid" && (
-              <div className="space-y-4">
-                <CheckCircle2 className="w-20 h-20 text-green-500 mx-auto" />
-                <CardTitle className="text-2xl font-bold">Donasi Berhasil!</CardTitle>
-                <p className="text-muted-foreground">
-                  Terima kasih, <strong>{details?.donor_name}</strong>. Donasi Anda sebesar 
-                  <span className="text-primary font-bold"> Rp {details?.amount?.toLocaleString()}</span> telah kami terima.
-                </p>
+              <div className="grid grid-cols-1 gap-3">
+                <Button 
+                  onClick={() => navigate("/")} 
+                  variant="gold" 
+                  size="lg" 
+                  className="w-full font-bold group"
+                >
+                  <Home className="w-5 h-5 mr-2" />
+                  Kembali ke Beranda
+                  <ArrowRight className="w-4 h-4 ml-2 opacity-0 group-hover:opacity-100 transition-all" />
+                </Button>
+                <Button 
+                  onClick={() => navigate("/donasi")} 
+                  variant="outline" 
+                  className="w-full"
+                >
+                  Lihat Program Lainnya
+                </Button>
               </div>
-            )}
-
-            {status === "pending" && (
-              <div className="space-y-4">
-                <Clock className="w-20 h-20 text-yellow-500 mx-auto" />
-                <CardTitle className="text-2xl font-bold">Menunggu Pembayaran</CardTitle>
-                <p className="text-muted-foreground">
-                  Silakan selesaikan pembayaran Anda sesuai instruksi di halaman sebelumnya.
-                </p>
-              </div>
-            )}
-
-            {(status === "failed") && (
-              <div className="space-y-4">
-                <XCircle className="w-20 h-20 text-destructive mx-auto" />
-                <CardTitle className="text-2xl font-bold">Pembayaran Gagal</CardTitle>
-                <p className="text-muted-foreground">Mohon maaf, transaksi Anda tidak dapat diproses atau dibatalkan.</p>
-              </div>
-            )}
-
-            <div className="pt-6">
-              <Button variant="gold" className="w-full" onClick={() => navigate("/")}>
-                Kembali ke Beranda
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+          
+          <p className="mt-8 text-sm text-center text-muted-foreground italic">
+            "Kebaikan kecil Anda adalah napas baru bagi mereka yang membutuhkan."
+          </p>
+        </motion.div>
       </main>
       <Footer />
     </div>
